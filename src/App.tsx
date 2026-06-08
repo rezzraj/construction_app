@@ -2,6 +2,7 @@ import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 
 type ProjectStatus = "Active" | "Planned" | "On hold" | "Complete";
 type PaymentMethod = "Cash" | "UPI" | "Bank transfer" | "Cheque" | "Other";
+type AppPage = "overview" | "payments" | "materials" | "calculations" | "cash" | "history";
 
 type Material = {
   id: string;
@@ -53,6 +54,14 @@ const STORAGE_KEY = "home-construction-tracker:v1";
 const STATUSES: ProjectStatus[] = ["Active", "Planned", "On hold", "Complete"];
 const PAYMENT_METHODS: PaymentMethod[] = ["Cash", "UPI", "Bank transfer", "Cheque", "Other"];
 const DENOMINATIONS = [2000, 500, 200, 100, 50, 20, 10];
+const APP_PAGES: Array<{ id: AppPage; label: string; detail: string; needsProject: boolean }> = [
+  { id: "overview", label: "Overview", detail: "Project and contractor", needsProject: true },
+  { id: "payments", label: "Payments", detail: "Advance and paid money", needsProject: true },
+  { id: "materials", label: "Materials", detail: "Weight tracking", needsProject: true },
+  { id: "calculations", label: "Calculations", detail: "Rates x values", needsProject: true },
+  { id: "cash", label: "Cash", detail: "Note calculator", needsProject: false },
+  { id: "history", label: "History", detail: "Saved memory", needsProject: true },
+];
 const CALCULATION_PRESETS: Array<
   Pick<CalculationMatrix, "title" | "rateLabel" | "multiplierLabel" | "notes">
 > = [
@@ -337,6 +346,7 @@ function computeSingleDenominationOptions(amount: number, selectedDenominations:
 function App() {
   const [projects, setProjects] = useState<Project[]>(() => loadProjects());
   const [activeProjectId, setActiveProjectId] = useState("");
+  const [activePage, setActivePage] = useState<AppPage>("overview");
   const [cashAmount, setCashAmount] = useState(20000);
   const [selectedDenominations, setSelectedDenominations] = useState<number[]>([500, 100]);
   const [lastSavedAt, setLastSavedAt] = useState("");
@@ -416,6 +426,7 @@ function App() {
     const project = createProject();
     setProjects((currentProjects) => [project, ...currentProjects]);
     setActiveProjectId(project.id);
+    setActivePage("overview");
   }
 
   function deleteProject(projectId: string) {
@@ -616,7 +627,7 @@ function App() {
       <section className="hero-panel">
         <div>
           <p className="eyebrow">Home construction control room</p>
-          <h1>Track contractors, payments, materials, and on-site calculations.</h1>
+          <h1>Track home construction work.</h1>
           <p className="hero-copy">
             Keep every railing, wall, plate, repair, and finish item in one place with automatic
             payment tracking, optional estimate-based balances, and saved project history.
@@ -711,15 +722,31 @@ function App() {
               })}
             </div>
           )}
+
+          <PageNavigation
+            activePage={activePage}
+            hasProject={Boolean(activeProject)}
+            onChangePage={setActivePage}
+          />
         </aside>
 
         <section className="detail-panel">
-          {!activeProject ? (
+          {activePage === "cash" ? (
+            <CashCalculator
+              cashAmount={cashAmount}
+              cashBreakdown={cashBreakdown}
+              selectedDenominations={selectedDenominations}
+              singleDenominationOptions={singleDenominationOptions}
+              onCashAmountChange={setCashAmount}
+              onToggleDenomination={toggleDenomination}
+            />
+          ) : !activeProject ? (
             <div className="empty-detail">
               <p>Add a project to start tracking the construction work at your home.</p>
             </div>
           ) : (
             <ProjectDetail
+              activePage={activePage}
               project={activeProject}
               onUpdateProject={updateProject}
               onDeleteProject={deleteProject}
@@ -735,89 +762,6 @@ function App() {
             />
           )}
         </section>
-      </section>
-
-      <section className="cash-calculator">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Cash calculator</p>
-            <h2>Find note count for a payment</h2>
-          </div>
-          <label className="amount-field">
-            Amount to pay
-            <input
-              type="number"
-              min="0"
-              value={cashAmount || ""}
-              onChange={(event) => setCashAmount(toNumber(event.target.value))}
-              placeholder="20000"
-            />
-          </label>
-        </div>
-
-        <div className="denomination-grid">
-          {DENOMINATIONS.map((denomination) => (
-            <label
-              className={`denomination-chip ${
-                selectedDenominations.includes(denomination) ? "checked" : ""
-              }`}
-              key={denomination}
-            >
-              <input
-                type="checkbox"
-                checked={selectedDenominations.includes(denomination)}
-                onChange={() => toggleDenomination(denomination)}
-              />
-              {formatCurrency(denomination)}
-            </label>
-          ))}
-        </div>
-
-        {selectedDenominations.length === 0 ? (
-          <p className="inline-warning">Select at least one note denomination.</p>
-        ) : (
-          <>
-            <div className="cash-mode-heading">
-              <span>Mixed split</span>
-              <small>Uses the highest selected notes first.</small>
-            </div>
-            <div className="cash-result-grid">
-              {cashBreakdown.rows.map((row) => (
-                <div className="cash-result-card" key={row.denomination}>
-                  <span>{formatCurrency(row.denomination)} notes</span>
-                  <strong>{row.notes}</strong>
-                  <small>{formatCurrency(row.value)}</small>
-                </div>
-              ))}
-              <div className="cash-result-card total">
-                <span>Total notes</span>
-                <strong>{cashBreakdown.totalNotes}</strong>
-                <small>
-                  {cashBreakdown.remainingAmount > 0
-                    ? `${formatCurrency(cashBreakdown.remainingAmount)} cannot be split`
-                    : "Exact with selected notes"}
-                </small>
-              </div>
-            </div>
-            <div className="cash-mode-heading">
-              <span>Single denomination comparison</span>
-              <small>Use this when you want only one note type.</small>
-            </div>
-            <div className="cash-comparison-grid">
-              {singleDenominationOptions.map((option) => (
-                <div className="cash-result-card compact" key={option.denomination}>
-                  <span>Only {formatCurrency(option.denomination)}</span>
-                  <strong>{option.notes}</strong>
-                  <small>
-                    {option.remainingAmount > 0
-                      ? `${formatCurrency(option.remainingAmount)} left`
-                      : "Exact payment"}
-                  </small>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
       </section>
     </main>
   );
@@ -843,7 +787,140 @@ function MetricCard({
   );
 }
 
+function PageNavigation({
+  activePage,
+  hasProject,
+  onChangePage,
+}: {
+  activePage: AppPage;
+  hasProject: boolean;
+  onChangePage: (page: AppPage) => void;
+}) {
+  return (
+    <nav className="page-navigation" aria-label="Tracker pages">
+      {APP_PAGES.map((page) => {
+        const isDisabled = page.needsProject && !hasProject;
+
+        return (
+          <button
+            className={activePage === page.id ? "selected" : ""}
+            type="button"
+            key={page.id}
+            disabled={isDisabled}
+            onClick={() => onChangePage(page.id)}
+          >
+            <span>{page.label}</span>
+            <small>{isDisabled ? "Add project first" : page.detail}</small>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function CashCalculator({
+  cashAmount,
+  selectedDenominations,
+  cashBreakdown,
+  singleDenominationOptions,
+  onCashAmountChange,
+  onToggleDenomination,
+}: {
+  cashAmount: number;
+  selectedDenominations: number[];
+  cashBreakdown: ReturnType<typeof computeCashBreakdown>;
+  singleDenominationOptions: ReturnType<typeof computeSingleDenominationOptions>;
+  onCashAmountChange: (amount: number) => void;
+  onToggleDenomination: (denomination: number) => void;
+}) {
+  return (
+    <section className="cash-calculator page-card">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">Cash calculator</p>
+          <h2>Find note count for a payment</h2>
+        </div>
+        <label className="amount-field">
+          Amount to pay
+          <input
+            type="number"
+            min="0"
+            value={cashAmount || ""}
+            onChange={(event) => onCashAmountChange(toNumber(event.target.value))}
+            placeholder="20000"
+          />
+        </label>
+      </div>
+
+      <div className="denomination-grid">
+        {DENOMINATIONS.map((denomination) => (
+          <label
+            className={`denomination-chip ${
+              selectedDenominations.includes(denomination) ? "checked" : ""
+            }`}
+            key={denomination}
+          >
+            <input
+              type="checkbox"
+              checked={selectedDenominations.includes(denomination)}
+              onChange={() => onToggleDenomination(denomination)}
+            />
+            {formatCurrency(denomination)}
+          </label>
+        ))}
+      </div>
+
+      {selectedDenominations.length === 0 ? (
+        <p className="inline-warning">Select at least one note denomination.</p>
+      ) : (
+        <>
+          <div className="cash-mode-heading">
+            <span>Mixed split</span>
+            <small>Uses the highest selected notes first.</small>
+          </div>
+          <div className="cash-result-grid">
+            {cashBreakdown.rows.map((row) => (
+              <div className="cash-result-card" key={row.denomination}>
+                <span>{formatCurrency(row.denomination)} notes</span>
+                <strong>{row.notes}</strong>
+                <small>{formatCurrency(row.value)}</small>
+              </div>
+            ))}
+            <div className="cash-result-card total">
+              <span>Total notes</span>
+              <strong>{cashBreakdown.totalNotes}</strong>
+              <small>
+                {cashBreakdown.remainingAmount > 0
+                  ? `${formatCurrency(cashBreakdown.remainingAmount)} cannot be split`
+                  : "Exact with selected notes"}
+              </small>
+            </div>
+          </div>
+          <div className="cash-mode-heading">
+            <span>Single denomination comparison</span>
+            <small>Use this when you want only one note type.</small>
+          </div>
+          <div className="cash-comparison-grid">
+            {singleDenominationOptions.map((option) => (
+              <div className="cash-result-card compact" key={option.denomination}>
+                <span>Only {formatCurrency(option.denomination)}</span>
+                <strong>{option.notes}</strong>
+                <small>
+                  {option.remainingAmount > 0
+                    ? `${formatCurrency(option.remainingAmount)} left`
+                    : "Exact payment"}
+                </small>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function ProjectDetail({
+  activePage,
   project,
   onUpdateProject,
   onDeleteProject,
@@ -857,6 +934,7 @@ function ProjectDetail({
   onUpdatePayment,
   onDeletePayment,
 }: {
+  activePage: AppPage;
   project: Project;
   onUpdateProject: (projectId: string, patch: Partial<Project>) => void;
   onDeleteProject: (projectId: string) => void;
@@ -916,6 +994,8 @@ function ProjectDetail({
         </button>
       </div>
 
+      {activePage === "overview" && (
+        <>
       <div className="form-grid">
         <div className="budget-mode-card">
           <div>
@@ -1057,7 +1137,10 @@ function ProjectDetail({
           detail={`${project.calculations.length} custom matrices`}
         />
       </div>
+        </>
+      )}
 
+      {activePage === "payments" && (
       <EditableSection
         title="Payments"
         eyebrow="Money history"
@@ -1083,7 +1166,7 @@ function ProjectDetail({
               <tbody>
                 {project.payments.map((payment) => (
                   <tr key={payment.id}>
-                    <td>
+                    <td data-label="Date">
                       <input
                         type="date"
                         value={payment.date}
@@ -1092,7 +1175,7 @@ function ProjectDetail({
                         }
                       />
                     </td>
-                    <td>
+                    <td data-label="Amount">
                       <input
                         type="number"
                         min="0"
@@ -1105,7 +1188,7 @@ function ProjectDetail({
                         placeholder="0"
                       />
                     </td>
-                    <td>
+                    <td data-label="Method">
                       <select
                         value={payment.method}
                         onChange={(event) =>
@@ -1121,7 +1204,7 @@ function ProjectDetail({
                         ))}
                       </select>
                     </td>
-                    <td>
+                    <td data-label="Note">
                       <input
                         type="text"
                         value={payment.note}
@@ -1131,7 +1214,7 @@ function ProjectDetail({
                         placeholder="Advance, labour, material"
                       />
                     </td>
-                    <td>
+                    <td data-label="Action">
                       <button
                         className="row-button"
                         type="button"
@@ -1147,7 +1230,9 @@ function ProjectDetail({
           </div>
         )}
       </EditableSection>
+      )}
 
+      {activePage === "materials" && (
       <EditableSection
         title="Materials"
         eyebrow="Weight tracking"
@@ -1175,7 +1260,7 @@ function ProjectDetail({
               <tbody>
                 {project.materials.map((material) => (
                   <tr key={material.id}>
-                    <td>
+                    <td data-label="Material">
                       <input
                         type="text"
                         value={material.name}
@@ -1185,7 +1270,7 @@ function ProjectDetail({
                         placeholder="Iron rods"
                       />
                     </td>
-                    <td>
+                    <td data-label="Weight">
                       <input
                         type="number"
                         min="0"
@@ -1198,7 +1283,7 @@ function ProjectDetail({
                         placeholder="0"
                       />
                     </td>
-                    <td>
+                    <td data-label="Unit">
                       <input
                         type="text"
                         value={material.unit}
@@ -1208,7 +1293,7 @@ function ProjectDetail({
                         placeholder="kg"
                       />
                     </td>
-                    <td>
+                    <td data-label="Notes">
                       <input
                         type="text"
                         value={material.notes}
@@ -1218,7 +1303,7 @@ function ProjectDetail({
                         placeholder="Supplier, size, batch"
                       />
                     </td>
-                    <td>
+                    <td data-label="Action">
                       <button
                         className="row-button"
                         type="button"
@@ -1234,7 +1319,9 @@ function ProjectDetail({
           </div>
         )}
       </EditableSection>
+      )}
 
+      {activePage === "calculations" && (
       <EditableSection
         title="Custom calculation matrices"
         eyebrow="Rates x values"
@@ -1365,7 +1452,9 @@ function ProjectDetail({
           </div>
         )}
       </EditableSection>
+      )}
 
+      {activePage === "history" && (
       <section className="editable-section">
         <div className="section-heading">
           <div>
@@ -1396,6 +1485,7 @@ function ProjectDetail({
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }
